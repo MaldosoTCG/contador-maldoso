@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contador de subasta</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; min-height: 100%; background: transparent; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  .timer {
+    display: inline-flex; flex-direction: column; gap: 4px;
+    padding: 8px 12px; border-radius: 12px;
+    background: #17121f; color: #fff; min-width: 150px;
+  }
+  .caption { font-size: 11px; color: #b9a8cb; letter-spacing: .04em; }
+  #time { font-size: clamp(24px, 7vw, 34px); font-weight: 750; line-height: 1.1;
+          font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .urgent #time { color: #ffb45e; }
+  .ended #time { color: #ff7777; }
+  #status { font-size: 11px; color: #b9a8cb; }
+</style>
+</head>
+<body>
+  <div class="timer" id="timer" role="timer" aria-live="off">
+    <div class="caption">TIEMPO RESTANTE</div>
+    <div id="time">--:--:--</div>
+    <div id="status">Esperando fecha de cierre…</div>
+  </div>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const rawEnd = params.get("end");
+  const endMs = rawEnd ? Date.parse(rawEnd) : NaN;
+  const timer = document.getElementById("timer");
+  const time = document.getElementById("time");
+  const status = document.getElementById("status");
+  const pad = n => String(n).padStart(2, "0");
+
+  if (!Number.isFinite(endMs)) {
+    status.textContent = "Falta una fecha de cierre válida";
+    return;
+  }
+
+  function update() {
+    const remaining = Math.max(0, endMs - Date.now());
+    const totalSeconds = Math.floor(remaining / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    time.textContent = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+
+    if (remaining <= 0) {
+      timer.classList.remove("urgent");
+      timer.classList.add("ended");
+      status.textContent = "Tiempo agotado";
+    } else if (remaining <= 60000) {
+      timer.classList.add("urgent");
+      timer.classList.remove("ended");
+      status.textContent = "¡Último minuto!";
+    } else {
+      timer.classList.remove("urgent", "ended");
+      status.textContent = "La subasta sigue en curso";
+    }
+  }
+
+  update();
+  setInterval(update, 250);
+})();
+</script>
+</body>
+</html>
