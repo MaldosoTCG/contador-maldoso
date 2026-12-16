@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de subasta · Maldoso TCG</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --text: #ffffff;
+    --muted: #a99bb8;
+    --accent: #b77aff;
+    --warning: #ffb45e;
+    --ended: #ff7777;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent;
+  }
+
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  .auction-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 50fr) minmax(0, 35fr) minmax(0, 15fr);
+    align-items: center;
+    width: 100%;
+    height: 65px;
+    min-width: 0;
+    padding: 4px 0;
+    color: var(--text);
+    background: transparent;
+  }
+
+  .auction-section {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .auction-bid {
+    align-items: flex-start;
+    padding-right: 8px;
+  }
+
+  .auction-timer {
+    align-items: center;
+    padding: 0 5px;
+    border-left: 1px solid rgba(255,255,255,0.12);
+  }
+
+  .auction-state {
+    align-items: flex-end;
+    padding-left: 5px;
+    border-left: 1px solid rgba(255,255,255,0.12);
+  }
+
+  .auction-label {
+    margin: 0;
+    color: var(--muted);
+    font-size: 9px;
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  #bid {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    margin: 0;
+    color: var(--text);
+    font-size: clamp(20px, 6vw, 27px);
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  #bid-amount {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .currency {
+    flex: 0 0 auto;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .02em;
+  }
+
+  .currency[hidden] {
+    display: none;
+  }
+
+  #time {
+    margin: 0;
+    color: var(--text);
+    font-size: clamp(16px, 4.5vw, 21px);
+    font-weight: 750;
+    line-height: 1.1;
+    letter-spacing: -.025em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .urgent #time { color: var(--warning); }
+  .ended #time { color: var(--ended); }
+
+  #status-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 5px 6px;
+    border-radius: 20px;
+    background: #245c39;
+    color: #b7f7c7;
+    font-size: 8px;
+    font-weight: 750;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  #status-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  #status-badge.active {
+    background: #245c39;
+    color: #b7f7c7;
+  }
+
+  #status-badge.finished {
+    background: #383838;
+    color: #cccccc;
+  }
+
+  #status-badge.cancelled {
+    background: #762f35;
+    color: #ffc0c5;
+  }
+
+  #status-badge.pending {
+    background: #59451d;
+    color: #ffe5a0;
+  }
+</style>
+</head>
+<body>
+<main class="auction-panel" id="auction-panel">
+  <section class="auction-section auction-bid">
+    <p class="auction-label">Puja actual</p>
+    <p id="bid"><span id="bid-amount">—</span><span class="currency" id="bid-currency" hidden>MXN</span></p>
+  </section>
+
+  <section class="auction-section auction-timer" id="timer">
+    <p class="auction-label">Tiempo restante</p>
+    <p id="time">--:--:--</p>
+  </section>
+
+  <section class="auction-section auction-state">
+    <p class="auction-label">Estado</p>
+    <span id="status-badge" class="active">
+      <span id="status-dot"></span>
+      <span id="status-text">ACTIVA</span>
+    </span>
+  </section>
+</main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const rawEnd = (params.get("end") || "").trim();
+  const rawStatus = (params.get("status") || "").trim();
+  const rawBid = (params.get("bid") || "").trim();
+
+  const timer = document.getElementById("timer");
+  const time = document.getElementById("time");
+  const bidAmount = document.getElementById("bid-amount");
+  const bidCurrency = document.getElementById("bid-currency");
+  const statusBadge = document.getElementById("status-badge");
+  const statusText = document.getElementById("status-text");
+
+  bidAmount.textContent = rawBid || "—";
+  bidCurrency.hidden = !rawBid;
+
+  function updateStatus(value) {
+    const normalized = value.normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+
+    statusBadge.className = "";
+
+    if (normalized.includes("cancel")) {
+      statusBadge.classList.add("cancelled");
+      statusText.textContent = "CANCEL.";
+    } else if (normalized.includes("final") || normalized.includes("termin")) {
+      statusBadge.classList.add("finished");
+      statusText.textContent = "FINAL.";
+    } else if (normalized.includes("pend") || normalized.includes("program")) {
+      statusBadge.classList.add("pending");
+      statusText.textContent = "PEND.";
+    } else if (normalized.includes("curso") || normalized.includes("activa") || normalized.includes("active")) {
+      statusBadge.classList.add("active");
+      statusText.textContent = "ACTIVA";
+    } else {
+      statusBadge.classList.add("finished");
+      statusText.textContent = value ? value.toUpperCase().slice(0, 7) : "—";
+    }
+  }
+
+  updateStatus(rawStatus);
+
+  function parseEnd(value) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+
+    const match = value.match(
+      /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,\s*|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?$/i
+    );
+
+    if (!match) return NaN;
+
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    let hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6] || 0);
+
+    const meridiem = (match[7] || "")
+      .replace(/\s/g, "")
+      .replace(/\./g, "")
+      .toLowerCase();
+
+    if (meridiem === "pm" && hour < 12) hour += 12;
+    if (meridiem === "am" && hour === 12) hour = 0;
+
+    const date = new Date(year, month - 1, day, hour, minute, second);
+
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day ||
+      date.getHours() !== hour ||
+      date.getMinutes() !== minute ||
+      date.getSeconds() !== second
+    ) return NaN;
+
+    return date.getTime();
+  }
+
+  const endTime = parseEnd(rawEnd);
+  const pad = value => String(value).padStart(2, "0");
+
+  if (!Number.isFinite(endTime)) {
+    time.textContent = "--:--:--";
+    return;
+  }
+
+  function updateTimer() {
+    const remainingMs = Math.max(0, endTime - Date.now());
+    const totalSeconds = Math.floor(remainingMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    time.textContent = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+    timer.classList.remove("urgent", "ended");
+
+    if (remainingMs <= 0) {
+      timer.classList.add("ended");
+    } else if (remainingMs <= 15000) {
+      timer.classList.add("urgent");
+    }
+  }
+
+  updateTimer();
+  window.setInterval(updateTimer, 250);
+})();
+</script>
+</body>
+</html>
