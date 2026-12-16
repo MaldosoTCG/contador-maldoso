@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contador de subasta · Maldoso TCG</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --timer-text: #ffffff;
+    --timer-muted: #b9a8cb;
+    --timer-accent: #b77aff;
+    --timer-warning: #ffb45e;
+    --timer-ended: #ff7777;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent;
+  }
+
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  /* Contador compacto: sin texto de estado debajo. */
+  .timer {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    min-width: 0;
+    padding: 2px 0;
+    color: var(--timer-text);
+    background: transparent;
+  }
+
+  .caption {
+    margin: 0;
+    color: var(--timer-muted);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+
+  #time {
+    margin: 0;
+    color: var(--timer-text);
+    font-size: clamp(23px, 7vw, 34px);
+    font-weight: 750;
+    line-height: 1.05;
+    letter-spacing: .015em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .urgent #time { color: var(--timer-warning); }
+  .ended #time { color: var(--timer-ended); }
+</style>
+</head>
+<body>
+  <main class="timer" id="timer" role="timer" aria-live="off">
+    <p class="caption">Tiempo restante</p>
+    <p id="time">--:--:--</p>
+  </main>
+
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const rawEnd = (params.get("end") || "").trim();
+
+  const timer = document.getElementById("timer");
+  const time = document.getElementById("time");
+
+  // Supports ISO values and Glide's Spanish display format:
+  // 2026-12-15T12:00:00
+  // 15/12/2026, 12:00:00 p.m.
+  function parseEnd(value) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+
+    const match = value.match(
+      /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,\s*|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?$/i
+    );
+
+    if (!match) return NaN;
+
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    let hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6] || 0);
+    const meridiem = (match[7] || "")
+      .replace(/\s/g, "")
+      .replace(/\./g, "")
+      .toLowerCase();
+
+    if (meridiem === "pm" && hour < 12) hour += 12;
+    if (meridiem === "am" && hour === 12) hour = 0;
+
+    const date = new Date(year, month - 1, day, hour, minute, second);
+
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day ||
+      date.getHours() !== hour ||
+      date.getMinutes() !== minute ||
+      date.getSeconds() !== second
+    ) return NaN;
+
+    return date.getTime();
+  }
+
+  const endTime = parseEnd(rawEnd);
+  const pad = value => String(value).padStart(2, "0");
+
+  if (!Number.isFinite(endTime)) {
+    time.textContent = "--:--:--";
+    return;
+  }
+
+  function updateTimer() {
+    const remainingMs = Math.max(0, endTime - Date.now());
+    const totalSeconds = Math.floor(remainingMs / 1000);
+
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    time.textContent = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+
+    timer.classList.remove("urgent", "ended");
+
+    if (remainingMs <= 0) {
+      timer.classList.add("ended");
+    } else if (remainingMs <= 60000) {
+      timer.classList.add("urgent");
+    }
+  }
+
+  updateTimer();
+  window.setInterval(updateTimer, 250);
+})();
+</script>
+</body>
+</html>
